@@ -261,9 +261,9 @@ public class McpOAuthServlet extends HttpServlet
             sendError(resp, HttpServletResponse.SC_BAD_REQUEST, "invalid_grant", "the user may not use MCP");
             return;
         }
-        String refreshToken = store.issueRefreshToken(code.clientId, code.userName).value;
+        OAuthTokenStore.TokenPair tokens = store.issueTokens(code.clientId, user.getUserName());
         log.info("MCP OAuth token issued user=" + code.userName + " client=" + code.clientId);
-        sendTokens(resp, store.issueAccessToken(code.clientId, user), refreshToken);
+        sendTokens(resp, tokens.access, tokens.refresh);
     }
 
     /**
@@ -286,8 +286,14 @@ public class McpOAuthServlet extends HttpServlet
             sendError(resp, HttpServletResponse.SC_BAD_REQUEST, "invalid_grant", "the user may not use MCP");
             return;
         }
+        OAuthTokenStore.AccessToken access = store.renewAccessToken(refreshToken);
+        if (access == null)
+        {
+            sendError(resp, HttpServletResponse.SC_BAD_REQUEST, "invalid_grant", "unknown or expired refresh token");
+            return;
+        }
         log.info("MCP OAuth token refreshed user=" + refreshToken.userName + " client=" + refreshToken.clientId);
-        sendTokens(resp, store.issueAccessToken(refreshToken.clientId, user), refreshToken.value);
+        sendTokens(resp, access, refreshToken.value);
     }
 
     private void sendTokens(HttpServletResponse resp, OAuthTokenStore.AccessToken token, String refreshToken)
@@ -296,7 +302,7 @@ public class McpOAuthServlet extends HttpServlet
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("access_token", token.value);
         body.put("token_type", "Bearer");
-        body.put("expires_in", OAuthTokenStore.ACCESS_TOKEN_TTL_MS / 1000L);
+        body.put("expires_in", Math.max(0, (token.expiresAt - System.currentTimeMillis() + 999L) / 1000L));
         body.put("refresh_token", refreshToken);
         sendJson(resp, HttpServletResponse.SC_OK, body);
     }

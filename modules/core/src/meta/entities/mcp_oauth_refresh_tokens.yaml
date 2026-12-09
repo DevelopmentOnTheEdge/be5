@@ -1,0 +1,17 @@
+mcp_oauth_refresh_tokens:
+  type: table
+  primaryKey: token_hash
+  scheme:
+    columns:
+    - token_hash:
+        type: VARCHAR(64)
+        primaryKey: true
+    - client_id:
+        type: TEXT
+    - user_name:
+        type: VARCHAR(100)
+    - expires_at:
+        type: BIGINT
+    indices:
+    - mcp_oauth_refresh_exp_idx:
+        columns: expires_at

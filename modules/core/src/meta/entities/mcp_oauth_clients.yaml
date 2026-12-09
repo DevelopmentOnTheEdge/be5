@@ -1,0 +1,18 @@
+mcp_oauth_clients:
+  type: table
+  primaryKey: client_id
+  scheme:
+    columns:
+    - client_id:
+        type: VARCHAR(64)
+        primaryKey: true
+    - client_name:
+        type: VARCHAR(200)
+        canBeNull: true
+    - redirect_uris:
+        type: TEXT
+    - expires_at:
+        type: BIGINT
+    indices:
+    - mcp_oauth_client_exp_idx:
+        columns: expires_at

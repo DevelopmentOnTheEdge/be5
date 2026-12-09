@@ -12,7 +12,7 @@ import java.util.logging.Logger;
 /**
  * Files an agent gives to operations, uploaded by a one-time link ({@link McpUploadServlet}) and then passed
  * by their id in the values of execute_operation. Kept in memory and temporary files of this node only:
- * they are lost on a restart, as the OAuth tokens are.
+ * they are lost on a restart.
  */
 @Singleton
 public class McpFileStore

@@ -175,8 +175,16 @@ Optional system properties:
 | `be5.mcp.roles` | Comma-separated roles allowed to use MCP. By default any user that can log in. |
 | `be5.mcp.files.maxSize` | The largest file an agent can give an operation, in bytes. 20 MB by default. |
 
-Tokens, registered clients and uploaded files are kept in memory (files in temporary files): after a
-restart clients authorize again, and the application must run as a single node.
+ChatGPT, Claude Web and other remote clients can reconnect after a Be5 restart. Be5 stores
+dynamic client registrations and hashes of issued access and refresh tokens in the application's
+database. Existing deployments should apply the updated core schema with their usual
+`mvn be5:sync` workflow before serving MCP requests. New databases get the tables during
+schema creation. Connectors authorized before database-backed persistence was enabled
+need to authorize once after upgrading.
+
+Each connector has its own OAuth grant, even when both sign in as the same user. Be5 checks
+the user's current roles on each bearer request. Token lifetimes still apply. Pending consent,
+one-time authorization codes and uploaded files expire on restart.
 
 ## Usage with Claude
 

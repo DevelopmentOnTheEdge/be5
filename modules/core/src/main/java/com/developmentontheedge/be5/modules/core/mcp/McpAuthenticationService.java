@@ -54,7 +54,7 @@ public class McpAuthenticationService
         if (authHeader != null && authHeader.startsWith(BEARER))
         {
             OAuthTokenStore.AccessToken token = tokenStore.validate(authHeader.substring(BEARER.length()).trim());
-            return token != null ? token.user : null;
+            return token != null ? createUserInfo(token.userName, remoteAddr) : null;
         }
 
         String[] credentials = parseBasic(authHeader);

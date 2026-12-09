@@ -23,6 +23,9 @@ core:
   - countries
   - entities
   - languages
+  - mcp_oauth_clients
+  - mcp_oauth_refresh_tokens
+  - mcp_oauth_access_tokens
   - mimeTypes
   - persistent_logins
   - provinces

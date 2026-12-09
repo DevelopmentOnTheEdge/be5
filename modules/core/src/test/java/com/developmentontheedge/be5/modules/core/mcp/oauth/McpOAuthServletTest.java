@@ -1,5 +1,7 @@
 package com.developmentontheedge.be5.modules.core.mcp.oauth;
 
+import com.developmentontheedge.be5.database.DbService;
+import com.developmentontheedge.be5.modules.core.CoreBe5ProjectDBTest;
 import com.developmentontheedge.be5.modules.core.mcp.HttpMock;
 import com.developmentontheedge.be5.modules.core.mcp.McpAuthenticationService;
 import com.developmentontheedge.be5.modules.core.mcp.McpService;
@@ -32,7 +34,7 @@ import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-public class McpOAuthServletTest
+public class McpOAuthServletTest extends CoreBe5ProjectDBTest
 {
     private static final String REDIRECT_URI = "https://claude.ai/api/mcp/auth_callback";
     // the example of RFC 7636, appendix B
@@ -43,6 +45,7 @@ public class McpOAuthServletTest
     private McpServlet mcpServlet;
     private RoleService roleService;
     private LoginService loginService;
+    private DbService oauthDb;
 
     @Before
     public void setUp()
@@ -54,7 +57,13 @@ public class McpOAuthServletTest
         when(roleService.getAvailableRoles("anna")).thenReturn(Collections.singletonList("Administrator"));
         when(roleService.getCurrentRoles("anna")).thenReturn(Collections.singletonList("Administrator"));
 
-        OAuthTokenStore store = new OAuthTokenStore();
+        oauthDb = getInjector().getInstance(DbService.class);
+        startServer();
+    }
+
+    private void startServer()
+    {
+        OAuthTokenStore store = new OAuthTokenStore(oauthDb);
         McpAuthenticationService authService = new McpAuthenticationService(loginService, roleService, store);
         servlet = new McpOAuthServlet(store, authService);
 
@@ -155,6 +164,53 @@ public class McpOAuthServletTest
         assertEquals(200, callMcp(refreshed).status);
 
         assertEquals(401, callMcp("mcp_at_forged").status);
+    }
+
+    @Test
+    public void oauthConnectionSurvivesRestart() throws Exception
+    {
+        String clientId = register();
+        Map<String, Object> tokens = json(token(clientId, login(clientId), VERIFIER));
+        String access = (String) tokens.get("access_token");
+        String refresh = (String) tokens.get("refresh_token");
+        String otherClient = register();
+        Map<String, Object> otherTokens = json(token(otherClient, login(otherClient), VERIFIER));
+        String otherAccess = (String) otherTokens.get("access_token");
+        String pendingCode = login(clientId);
+
+        startServer();
+        assertEquals(200, callMcp(access).status);
+        assertEquals(200, authorize("GET", clientId).status);
+        assertEquals(400, token(clientId, pendingCode, VERIFIER).status);
+        assertEquals(200, callMcp(otherAccess).status);
+        assertEquals(400, refresh(refresh, otherClient).status);
+        HttpMock renewed = refresh(refresh, clientId);
+        assertEquals(200, renewed.status);
+        String renewedAccess = (String) json(renewed).get("access_token");
+        assertNotEquals(access, renewedAccess);
+        assertEquals(refresh, json(renewed).get("refresh_token"));
+
+        startServer();
+        assertEquals(200, callMcp(renewedAccess).status);
+        assertEquals(0, oauthDb.countFrom("mcp_oauth_access_tokens WHERE token_hash IN (?, ?)", access, renewedAccess));
+        assertEquals(0, oauthDb.countFrom("mcp_oauth_refresh_tokens WHERE token_hash = ?", refresh));
+
+        when(roleService.getAvailableRoles("anna")).thenReturn(Collections.emptyList());
+        assertEquals(401, callMcp(renewedAccess).status);
+        assertEquals(400, refresh(refresh, clientId).status);
+        when(roleService.getAvailableRoles("anna")).thenReturn(Collections.singletonList("Administrator"));
+        startServer();
+        assertEquals(400, refresh(refresh, clientId).status);
+        assertEquals(401, callMcp(renewedAccess).status);
+        assertEquals(200, callMcp(otherAccess).status);
+    }
+
+    private HttpMock refresh(String refresh, String clientId) throws Exception
+    {
+        HttpMock request = new HttpMock("POST", "/api/oauth/token").param("grant_type", "refresh_token")
+                .param("refresh_token", refresh).param("client_id", clientId);
+        servlet.service(request.request, request.response);
+        return request;
     }
 
     @Test

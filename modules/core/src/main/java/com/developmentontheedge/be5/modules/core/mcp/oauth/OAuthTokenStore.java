@@ -1,24 +1,18 @@
 package com.developmentontheedge.be5.modules.core.mcp.oauth;
 
-import com.developmentontheedge.be5.security.UserInfo;
+import com.developmentontheedge.be5.database.DbService;
 
+import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * In-memory store of the MCP OAuth 2.1 authorization server: pending consents, one-time authorization codes,
- * access and refresh tokens, and dynamically registered clients.
- *
- * <p>Single-JVM by design: everything is lost on restart (clients then authorize again) and a multi-node
- * deployment would need a shared backend.</p>
- */
+/** MCP OAuth state. Pending consents and authorization codes live only for the current process. */
 public class OAuthTokenStore
 {
     public static final long ACCESS_TOKEN_TTL_MS = 60L * 60L * 1000L;
@@ -40,19 +34,23 @@ public class OAuthTokenStore
 
     private final Map<String, Consent> consents = new ConcurrentHashMap<>();
     private final Map<String, AuthCode> codes = new ConcurrentHashMap<>();
-    private final Map<String, AccessToken> tokens = new ConcurrentHashMap<>();
-    private final Map<String, RefreshToken> refreshes = new ConcurrentHashMap<>();
-    private final Map<String, RegisteredClient> clients = new ConcurrentHashMap<>();
+    private final OAuthRepository repository;
+
+    @Inject
+    public OAuthTokenStore(DbService db)
+    {
+        repository = new OAuthRepository(db);
+    }
 
     abstract static class Expiring
     {
         public final String value;
         public final long expiresAt;
 
-        Expiring(String value, long ttlMs)
+        Expiring(String value, long expiresAt)
         {
             this.value = value;
-            this.expiresAt = System.currentTimeMillis() + ttlMs;
+            this.expiresAt = expiresAt;
         }
 
         boolean expired()
@@ -67,9 +65,9 @@ public class OAuthTokenStore
         public final List<String> redirectUris;
         public final String clientName;
 
-        RegisteredClient(String clientId, List<String> redirectUris, String clientName)
+        RegisteredClient(String clientId, List<String> redirectUris, String clientName, long expiresAt)
         {
-            super(clientId, CLIENT_TTL_MS);
+            super(clientId, expiresAt);
             this.redirectUris = redirectUris;
             this.clientName = clientName;
         }
@@ -89,7 +87,7 @@ public class OAuthTokenStore
 
         Consent(String value, String sessionId, String userName, String clientId, String redirectUri, String codeChallenge)
         {
-            super(value, CONSENT_TTL_MS);
+            super(value, System.currentTimeMillis() + CONSENT_TTL_MS);
             this.sessionId = sessionId;
             this.userName = userName;
             this.clientId = clientId;
@@ -114,7 +112,7 @@ public class OAuthTokenStore
 
         AuthCode(String value, String clientId, String redirectUri, String codeChallenge, String userName)
         {
-            super(value, AUTH_CODE_TTL_MS);
+            super(value, System.currentTimeMillis() + AUTH_CODE_TTL_MS);
             this.clientId = clientId;
             this.redirectUri = redirectUri;
             this.codeChallenge = codeChallenge;
@@ -122,29 +120,25 @@ public class OAuthTokenStore
         }
     }
 
-    /** An opaque bearer token; carries the user (with roles as of the moment it was issued). */
     public static final class AccessToken extends Expiring
     {
-        public final String clientId;
-        public final UserInfo user;
+        public final String userName;
 
-        AccessToken(String value, String clientId, UserInfo user)
+        AccessToken(String value, String userName, long expiresAt)
         {
-            super(value, ACCESS_TOKEN_TTL_MS);
-            this.clientId = clientId;
-            this.user = user;
+            super(value, expiresAt);
+            this.userName = userName;
         }
     }
 
-    /** Lets a client get a new access token without running the authorization flow again. */
-    public static final class RefreshToken extends Expiring
+    static final class RefreshToken extends Expiring
     {
-        public final String clientId;
-        public final String userName;
+        final String clientId;
+        final String userName;
 
-        RefreshToken(String value, String clientId, String userName)
+        RefreshToken(String value, String clientId, String userName, long expiresAt)
         {
-            super(value, REFRESH_TOKEN_TTL_MS);
+            super(value, expiresAt);
             this.clientId = clientId;
             this.userName = userName;
         }
@@ -180,55 +174,72 @@ public class OAuthTokenStore
         return value == null ? null : alive(codes.remove(value));
     }
 
-    public AccessToken issueAccessToken(String clientId, UserInfo user)
+    static final class TokenPair
     {
-        AccessToken token = new AccessToken(TOKEN_PREFIX + randomToken(32), clientId, user);
-        tokens.put(token.value, token);
-        return token;
+        final AccessToken access;
+        final String refresh;
+
+        TokenPair(AccessToken access, String refresh)
+        {
+            this.access = access;
+            this.refresh = refresh;
+        }
     }
 
-    public RefreshToken issueRefreshToken(String clientId, String userName)
+    TokenPair issueTokens(String clientId, String userName)
     {
-        RefreshToken token = new RefreshToken(REFRESH_PREFIX + randomToken(32), clientId, userName);
-        refreshes.put(token.value, token);
-        return token;
+        long now = System.currentTimeMillis();
+        RefreshToken refresh = new RefreshToken(REFRESH_PREFIX + randomToken(32), clientId, userName,
+                now + REFRESH_TOKEN_TTL_MS);
+        AccessToken access = new AccessToken(TOKEN_PREFIX + randomToken(32), userName, now + ACCESS_TOKEN_TTL_MS);
+        repository.issueTokens(tokenKey(refresh.value, REFRESH_PREFIX), refresh, tokenKey(access.value, TOKEN_PREFIX), access);
+        return new TokenPair(access, refresh.value);
     }
 
-    /** The access token record, or null if unknown or expired. */
+    AccessToken renewAccessToken(RefreshToken refresh)
+    {
+        String refreshHash = tokenKey(refresh.value, REFRESH_PREFIX);
+        AccessToken access = new AccessToken(TOKEN_PREFIX + randomToken(32), refresh.userName,
+                Math.min(refresh.expiresAt, System.currentTimeMillis() + ACCESS_TOKEN_TTL_MS));
+        return repository.renewAccessToken(refreshHash, tokenKey(access.value, TOKEN_PREFIX), access) ? access : null;
+    }
+
     public AccessToken validate(String value)
     {
-        return value == null ? null : alive(tokens.get(value));
+        String hash = tokenKey(value, TOKEN_PREFIX);
+        return hash == null ? null : repository.findAccessToken(value, hash);
     }
 
-    /** The refresh token record, or null if unknown or expired. It stays valid: refresh tokens are not rotated. */
-    public RefreshToken findRefreshToken(String value)
+    RefreshToken findRefreshToken(String value)
     {
-        return value == null ? null : alive(refreshes.get(value));
+        String hash = tokenKey(value, REFRESH_PREFIX);
+        return hash == null ? null : repository.findRefreshToken(value, hash);
     }
 
-    public void revokeRefreshToken(String value)
+    void revokeRefreshToken(String value)
     {
-        if (value != null) refreshes.remove(value);
+        repository.revokeGrant(tokenKey(value, REFRESH_PREFIX));
+    }
+
+    private static String tokenKey(String value, String prefix)
+    {
+        if (value == null || !value.startsWith(prefix) || value.length() != prefix.length() + 43) return null;
+        return prefix + pkceChallenge(value);
     }
 
     /** The client id is generated here, so a client cannot pick a confusing one. */
     public RegisteredClient registerClient(List<String> redirectUris, String clientName)
     {
-        purgeExpired();
-        Iterator<RegisteredClient> it = clients.values().iterator();
-        while (clients.size() >= MAX_CLIENTS && it.hasNext())
-        {
-            it.next();
-            it.remove();
-        }
-        RegisteredClient client = new RegisteredClient(CLIENT_PREFIX + randomToken(24), redirectUris, clientName);
-        clients.put(client.value, client);
+        RegisteredClient client = new RegisteredClient(CLIENT_PREFIX + randomToken(24), redirectUris, clientName,
+                System.currentTimeMillis() + CLIENT_TTL_MS);
+        repository.registerClient(client);
         return client;
     }
 
     public RegisteredClient findClient(String clientId)
     {
-        return clientId == null ? null : alive(clients.get(clientId));
+        return clientId == null || !clientId.startsWith(CLIENT_PREFIX) || clientId.length() != CLIENT_PREFIX.length() + 32
+                ? null : repository.findClient(clientId);
     }
 
     /**
@@ -287,8 +298,5 @@ public class OAuthTokenStore
     {
         consents.values().removeIf(Expiring::expired);
         codes.values().removeIf(Expiring::expired);
-        tokens.values().removeIf(Expiring::expired);
-        refreshes.values().removeIf(Expiring::expired);
-        clients.values().removeIf(Expiring::expired);
     }
 }
