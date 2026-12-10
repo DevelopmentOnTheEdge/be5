@@ -27,6 +27,7 @@ import com.developmentontheedge.be5.server.services.events.LogBe5Event;
 import com.developmentontheedge.be5.util.JsonUtils;
 import com.developmentontheedge.be5.web.Request;
 import com.developmentontheedge.be5.web.impl.FileUploadWrapper;
+import com.developmentontheedge.be5.util.TagList;
 import com.developmentontheedge.beans.BeanInfoConstants;
 import com.developmentontheedge.beans.DynamicProperty;
 import com.developmentontheedge.beans.DynamicPropertySet;
@@ -897,7 +898,7 @@ public class QueryOperationService
      */
     private static void addOptions(Map<String, Object> field, Object tags)
     {
-        Object[] items = tags instanceof Object[] ? (Object[]) tags : null;
+        Object[] items = TagList.normalize(tags);
         if (items == null) return;
 
         List<Object> options = new ArrayList<>();

@@ -26,7 +26,7 @@ class GroovyDPSTest
             name = "reasonMulti"
             TYPE = Integer
             DISPLAY_NAME = "Множественный выбор"
-            TAG_LIST_ATTR = [["fired", "Уволен"], ["other", "Иная причина"]] as String[][]
+            TAG_LIST_ATTR = [["fired", "Уволен"], ["other", "Иная причина"]]
             value = 123
             DEFAULT_VALUE = 1234
             RELOAD_ON_CHANGE = true

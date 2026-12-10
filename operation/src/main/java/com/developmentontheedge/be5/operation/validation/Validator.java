@@ -3,6 +3,7 @@ package com.developmentontheedge.be5.operation.validation;
 import com.developmentontheedge.be5.exceptions.Be5Exception;
 import com.developmentontheedge.be5.meta.UserAwareMeta;
 import com.developmentontheedge.be5.security.UserInfoProvider;
+import com.developmentontheedge.be5.util.TagList;
 import com.developmentontheedge.beans.BeanInfoConstants;
 import com.developmentontheedge.beans.DynamicProperty;
 import com.developmentontheedge.beans.DynamicPropertySet;
@@ -106,6 +107,7 @@ public class Validator
             }
         }
 
+        Object[] tags = TagList.normalize(property.getAttribute(BeanInfoConstants.TAG_LIST_ATTR));
         if (property.getBooleanAttribute(BeanInfoConstants.MULTIPLE_SELECTION_LIST))
         {
             if (property.getValue() instanceof String)
@@ -129,7 +131,7 @@ public class Validator
                     resValues[i] = parseFrom(property, (String) values[i]);
                 else
                     resValues[i] = values[i];
-                checkValueInTags(property, resValues[i]);
+                checkValueInTags(property, resValues[i], tags);
             }
             property.setValue(resValues);
         }
@@ -147,33 +149,17 @@ public class Validator
                 throw new IllegalArgumentException(msg + toStringProperty(property));
             }
 
-            checkValueInTags(property, property.getValue());
+            checkValueInTags(property, property.getValue(), tags);
         }
 
     }
 
-    private void checkValueInTags(DynamicProperty property, Object value)
+    private void checkValueInTags(DynamicProperty property, Object value, Object[] tags)
     {
-        Object tagsObject = property.getAttribute(BeanInfoConstants.TAG_LIST_ATTR);
-        if (tagsObject instanceof Object[][])
+        if (tags != null && Arrays.stream(tags).noneMatch(option -> TagList.matches(option, value)))
         {
-            Object[][] tags = (Object[][]) tagsObject;
-
-            if (Arrays.stream(tags).noneMatch(item -> (item)[0].toString().equals(value.toString())))
-            {
-                setError(property, "Value is not contained in tags: " + value.toString());
-                throw new IllegalArgumentException("Value is not contained in tags" + toStringProperty(property));
-            }
-        }
-        else if (tagsObject instanceof Object[])
-        {
-            Object[] tags = (Object[]) tagsObject;
-
-            if (Arrays.stream(tags).noneMatch(item -> item.toString().equals(value.toString())))
-            {
-                setError(property, "Value is not contained in tags: " + value.toString());
-                throw new IllegalArgumentException("Value is not contained in tags" + toStringProperty(property));
-            }
+            setError(property, "Value is not contained in tags: " + value);
+            throw new IllegalArgumentException("Value is not contained in tags" + toStringProperty(property));
         }
     }
 

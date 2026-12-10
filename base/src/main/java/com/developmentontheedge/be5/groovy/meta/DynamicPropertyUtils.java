@@ -1,5 +1,6 @@
 package com.developmentontheedge.be5.groovy.meta;
 
+import com.developmentontheedge.be5.util.TagList;
 import com.developmentontheedge.be5.util.Utils;
 import com.developmentontheedge.beans.BeanInfoConstants;
 import com.developmentontheedge.beans.DynamicProperty;
@@ -66,7 +67,12 @@ public class DynamicPropertyUtils
             String attributeName = beanInfoConstants.get(attribute.getKey());
             if (attributeName != null)
             {
-                dp.setAttribute(attributeName, attribute.getValue());
+                Object attributeValue = attribute.getValue();
+                if (BeanInfoConstants.TAG_LIST_ATTR.equals(attributeName))
+                {
+                    attributeValue = TagList.forSerialization(attributeValue);
+                }
+                dp.setAttribute(attributeName, attributeValue);
             }
             else
             {

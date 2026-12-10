@@ -1,6 +1,7 @@
 package com.developmentontheedge.be5.databasemodel.util;
 
 import com.developmentontheedge.be5.database.util.SqlUtils;
+import com.developmentontheedge.be5.util.TagList;
 import com.developmentontheedge.beans.BeanInfoConstants;
 import com.developmentontheedge.beans.DynamicProperty;
 import com.developmentontheedge.beans.DynamicPropertySet;
@@ -13,7 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
 public class DpsUtils
 {
@@ -34,10 +34,10 @@ public class DpsUtils
         {
             DynamicProperty property = dps.getProperty(name);
             Objects.requireNonNull(property);
-            String[][] tags = (String[][]) property.getAttribute(BeanInfoConstants.TAG_LIST_ATTR);
-            if (tags.length == 1 && !property.isCanBeNull())
+            Object[] tags = TagList.normalize(property.getAttribute(BeanInfoConstants.TAG_LIST_ATTR));
+            if (tags != null && tags.length == 1 && !property.isCanBeNull())
             {
-                property.setValue(tags[0][0]);
+                property.setValue(TagList.valueOf(tags[0]));
             }
         }
     }
@@ -75,56 +75,29 @@ public class DpsUtils
 
     public static Object getTagName(Object tagsObject, Object value)
     {
-        if (tagsObject == null || value == null) return null;
-
-        if (tagsObject instanceof Object[][])
+        Object[] tags = TagList.normalize(tagsObject);
+        if (tags == null || value == null) return null;
+        for (Object option : tags)
         {
-            Object[][] tags = (Object[][]) tagsObject;
-            Optional<Object[]> tag = Arrays.stream(tags)
-                    .filter(item -> item[0].toString().equals(value.toString())).findFirst();
-            return tag.isPresent() ? tag.get()[1] : null;
-        }
-        else if (tagsObject instanceof Object[])
-        {
-            Object[] tags = (Object[]) tagsObject;
-            return Arrays.stream(tags)
-                    .filter(item -> item.toString().equals(value.toString())).findFirst().get();
+            if (TagList.matches(option, value)) return option instanceof Object[] ? ((Object[]) option)[1] : option;
         }
         return null;
     }
 
     private static boolean isValueInTagsIfExistsTags(DynamicProperty property, Object value)
     {
-        Object tagsObject = property.getAttribute(BeanInfoConstants.TAG_LIST_ATTR);
-        if (tagsObject == null || value == null) return true;
+        Object[] tags = TagList.normalize(property.getAttribute(BeanInfoConstants.TAG_LIST_ATTR));
+        if (tags == null || value == null) return true;
         if (property.getBooleanAttribute(BeanInfoConstants.MULTIPLE_SELECTION_LIST) && value instanceof Object[])
         {
-            Object[] values = (Object[]) value;
-            for (int i = 0; i < values.length; i++)
-            {
-                if (!isValueInTags(values[i], tagsObject)) return false;
-            }
-            return true;
+            return Arrays.stream((Object[]) value).allMatch(item -> isValueInTags(item, tags));
         }
-        else
-        {
-            return isValueInTags(value, tagsObject);
-        }
+        return isValueInTags(value, tags);
     }
 
-    private static boolean isValueInTags(Object value, Object tagsObject)
+    private static boolean isValueInTags(Object value, Object[] tags)
     {
-        if (tagsObject instanceof Object[][])
-        {
-            return Arrays.stream((Object[][]) tagsObject)
-                    .anyMatch(item -> (item)[0].toString().equals(value.toString()));
-        }
-        else if (tagsObject instanceof Object[])
-        {
-            return Arrays.stream((Object[]) tagsObject)
-                    .anyMatch(item -> item.toString().equals(value.toString()));
-        }
-        return false;
+        return Arrays.stream(tags).anyMatch(option -> TagList.matches(option, value));
     }
 
     public static <T extends DynamicPropertySet> T setValues(T dps, ResultSet resultSet)

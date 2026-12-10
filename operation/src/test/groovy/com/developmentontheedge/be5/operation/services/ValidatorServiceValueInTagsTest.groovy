@@ -56,7 +56,7 @@ class ValidatorServiceValueInTagsTest extends OperationsSqlMockProjectTest
     {
         dps.add {
             name = "test"
-            TAG_LIST_ATTR = [["1", "1"], ["2", "2"]] as String[][]
+            TAG_LIST_ATTR = [[key: "1", value: "One"], [id: "2", text: "Two"]]
             value = "3"
         }
 

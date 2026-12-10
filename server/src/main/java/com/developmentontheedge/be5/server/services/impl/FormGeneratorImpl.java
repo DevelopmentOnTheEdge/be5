@@ -24,7 +24,6 @@ import com.developmentontheedge.be5.server.services.OperationLogging;
 import com.developmentontheedge.be5.server.services.events.LogBe5Event;
 import com.developmentontheedge.be5.util.HashUrl;
 import com.developmentontheedge.be5.util.JsonUtils;
-import com.developmentontheedge.beans.json.JsonFactory;
 
 import javax.inject.Inject;
 import java.util.Collections;
@@ -126,7 +125,7 @@ public class FormGeneratorImpl implements FormGenerator
                     operation.getInfo(),
                     operation.getContext(),
                     getTitle(operation, layout, queryLayout),
-                    JsonFactory.bean(result.getFirst()),
+                    JsonUtils.form(result.getFirst()),
                     layout,
                     resultForFrontend(operation.getResult()),
                     getErrorModel(operation)

@@ -24,6 +24,25 @@ mvn deploy
 mvn -DskipTests source:jar javadoc:jar deploy
 ```
 
+## Form options
+
+`TAG_LIST_ATTR` accepts a list or array of scalar choices, value/label pairs, or option
+maps. Groovy lists work without a cast.
+
+```groovy
+TAG_LIST_ATTR: [[';', 'Semicolon'], [',', 'Comma']]
+TAG_LIST_ATTR: [[value: ';', label: 'Semicolon'], [value: ',', label: 'Comma']]
+TAG_LIST_ATTR: [[key: ';', value: 'Semicolon'], [id: ',', text: 'Comma']]
+TAG_LIST_ATTR: [';': 'Semicolon', ',': 'Comma']
+```
+
+Java can use the same shapes with arrays, iterables, maps, or `Map.Entry` objects. Iteration
+order determines display order. Option objects also accept `code` for the submitted value
+and `title`, `name`, or `displayName` for the label. An option map with a recognized
+value/label field combination is interpreted as one option. Use a list of explicit pairs
+when the submitted values themselves are names such as `value` and `label`.
+Groups supplied through `options`, `choices`, `items`, or `children` are displayed as a flat list.
+
 ## MCP server
 
 Every be5 application that installs `CoreServletModule` exposes its queries and operations, its

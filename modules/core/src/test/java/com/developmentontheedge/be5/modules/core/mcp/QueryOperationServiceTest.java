@@ -224,7 +224,7 @@ public class QueryOperationServiceTest extends CoreBe5ProjectDBTest
     {
         DynamicProperty property = new DynamicProperty("status", "Status", String.class, "open");
         property.setAttribute(BeanInfoConstants.TAG_LIST_ATTR,
-                new String[][]{{"open", "Open"}, {"closed", "Closed"}});
+                Arrays.asList(args("value", "open", "label", "Open"), args("key", "closed", "value", "Closed")));
         property.setAttribute(BeanInfoConstants.RELOAD_ON_CHANGE, true);
         property.setAttribute(BeanInfoConstants.STATUS, "error");
         property.setAttribute(BeanInfoConstants.MESSAGE, "Choose another status");
