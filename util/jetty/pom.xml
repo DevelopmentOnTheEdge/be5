@@ -13,7 +13,7 @@
 
   <name>be5 jetty</name>
   <artifactId>be5-jetty</artifactId>
-  <version>1.0.7</version>
+  <version>1.0.8</version>
 
   <properties>
     <jetty.version>9.4.53.v20231009</jetty.version>
